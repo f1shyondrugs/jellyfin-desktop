@@ -70,6 +70,10 @@ ditto "$base" "$app"
 test -L "$folder/Applications" || ln -s /Applications "$folder/Applications"
 exe="$app/Contents/MacOS/Jellyfin Media Player"
 cp "$built" "$exe"
+extension="$app/Contents/Resources/web-client/extension"
+test -f "$extension/nativeshell.js"
+cp "$repo/native/nativeshell.js" "$repo/native/mpvVideoPlayer.js" "$extension/"
+cmp "$repo/native/mpvVideoPlayer.js" "$extension/mpvVideoPlayer.js"
 python3 - "$exe" "$app/Contents/Frameworks" "$work" <<'PY'
 import pathlib, re, subprocess, sys
 exe, bundle, work = sys.argv[1:]
