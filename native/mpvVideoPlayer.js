@@ -583,7 +583,7 @@
      * @private
      */
     static getSupportedFeatures() {
-        return ['PlaybackRate', 'SetAspectRatio'];
+        return ['PlaybackRate', 'SetAspectRatio', 'PictureInPicture'];
     }
 
     supports(feature) {
@@ -626,10 +626,12 @@
         console.error(`Picture in picture error: ${err}`);
     }
 
-    setPictureInPictureEnabled() {}
+    setPictureInPictureEnabled(enabled) {
+        window.api.pip.setPiPMode(enabled);
+    }
 
     isPictureInPictureEnabled() {
-        return false;
+        return window.api.pip.pipMode;
     }
 
     isAirPlayEnabled() {
@@ -755,6 +757,7 @@
     }
 
     togglePictureInPicture() {
+        window.api.pip.togglePiP();
     }
 
     toggleAirPlay() {

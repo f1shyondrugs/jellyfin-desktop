@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QIcon>
 #include <QtQml>
+#include <QWebChannel>
 #include <QtWebEngine/qtwebengineglobal.h>
 #include <QErrorMessage>
 #include <QCommandLineOption>
@@ -237,7 +238,9 @@ int main(int argc, char *argv[])
 
       QObject* webChannel = qvariant_cast<QObject*>(window->property("webChannel"));
       Q_ASSERT(webChannel);
-      ComponentManager::Get().setWebChannel(qobject_cast<QWebChannel*>(webChannel));
+      auto* channel = qobject_cast<QWebChannel*>(webChannel);
+      channel->registerObject(QStringLiteral("pip"), new PiPBridge(window));
+      ComponentManager::Get().setWebChannel(channel);
 
       QObject::connect(uniqueApp, &UniqueApplication::otherApplicationStarted, window, &KonvergoWindow::otherAppFocus);
     });

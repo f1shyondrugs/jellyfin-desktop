@@ -46,6 +46,9 @@ public:
   }
 
   Q_INVOKABLE void setFullScreen(bool enable);
+  void setPiPMode(bool enable);
+  Q_SLOT void togglePiP() { setPiPMode(!m_pipMode); }
+  bool isPiPMode() const { return m_pipMode; }
 
   bool isAlwaysOnTop()
   {
@@ -91,6 +94,7 @@ public:
 
 Q_SIGNALS:
   void fullScreenSwitched();
+  void pipModeChanged(bool enabled);
   void enableVideoWindowSignal();
   void debugLayerChanged();
   void debugInfoChanged();
@@ -130,11 +134,38 @@ private:
   int m_ignoreFullscreenSettingsChange;
   bool m_webDesktopMode;
   bool m_showedUpdateDialog;
+  bool m_pipMode = false;
+  QRect m_pipRestoreGeometry;
+  QWindow::Visibility m_pipRestoreVisibility = QWindow::Windowed;
+  Qt::WindowFlags m_pipRestoreFlags;
 
   unsigned long m_osxPresentationOptions;
   QString m_currentScreenName;
 
   void setWebMode(bool newDesktopMode, bool fullscreen);
+};
+
+// Expose only PiP to the Jellyfin web shell, not the complete window object.
+class PiPBridge final : public QObject
+{
+  Q_OBJECT
+  Q_PROPERTY(bool pipMode READ isPiPMode NOTIFY pipModeChanged)
+
+public:
+  explicit PiPBridge(KonvergoWindow* window) : QObject(window), m_window(window)
+  {
+    connect(window, &KonvergoWindow::pipModeChanged, this, &PiPBridge::pipModeChanged);
+  }
+
+  bool isPiPMode() const { return m_window->isPiPMode(); }
+  Q_INVOKABLE void setPiPMode(bool enable) { m_window->setPiPMode(enable); }
+  Q_INVOKABLE void togglePiP() { m_window->togglePiP(); }
+
+signals:
+  void pipModeChanged(bool enabled);
+
+private:
+  KonvergoWindow* m_window;
 };
 
 #endif // KONVERGOWINDOW_H

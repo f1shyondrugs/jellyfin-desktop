@@ -61,6 +61,7 @@ KonvergoWindow::KonvergoWindow(QWindow* parent) :
   InputComponent::Get().registerHostCommand("toggleDebug", this, "toggleDebug");
   InputComponent::Get().registerHostCommand("reload", this, "reloadWeb");
   InputComponent::Get().registerHostCommand("fullscreen", this, "toggleFullscreen");
+  InputComponent::Get().registerHostCommand("togglePip", this, "togglePiP");
   InputComponent::Get().registerHostCommand("minimize", this, "minimizeWindow");
   InputComponent::Get().registerHostCommand("switchMode", this, "toggleWebMode");
 
@@ -166,6 +167,9 @@ bool KonvergoWindow::fitsInScreens(const QRect& rc)
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 void KonvergoWindow::saveGeometry()
 {
+  if (m_pipMode)
+    return;
+
   qDebug() << "Window state when saving geometry:" << visibility();
 
   QRect rc = geometry();
@@ -287,9 +291,66 @@ void KonvergoWindow::enableVideoWindow()
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 void KonvergoWindow::setFullScreen(bool enable)
 {
+  if (enable && m_pipMode)
+    setPiPMode(false);
+
   qDebug() << "setting fullscreen = " << enable;
 
   SettingsComponent::Get().setValue(SETTINGS_SECTION_MAIN, "fullscreen", enable);
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+// Qt 5 uses the existing MPV-rendering window. Keep its title bar so dragging and
+// resizing remain native without introducing a second renderer or overlay.
+void KonvergoWindow::setPiPMode(bool enable)
+{
+  if (enable == m_pipMode)
+    return;
+
+  if (enable)
+  {
+    if (QGuiApplication::platformName().startsWith("wayland") ||
+        SystemComponent::Get().isOpenELEC() ||
+        SettingsComponent::Get().value(SETTINGS_SECTION_MAIN, "forceAlwaysFS").toBool())
+      return;
+
+    const auto handle = PlayerComponent::Get().getMpvHandle();
+    if (!handle)
+      return;
+    const auto params = mpv::qt::get_property(handle, "video-params").toMap();
+    const int dw = params.value("dw").toInt();
+    const int dh = params.value("dh").toInt();
+    QScreen* display = findCurrentScreen();
+    if (!display || dw <= 0 || dh <= 0)
+      return;
+
+    m_pipRestoreVisibility = visibility();
+    m_pipRestoreGeometry = visibility() == QWindow::Windowed ? geometry() : loadGeometryRect();
+    m_pipRestoreFlags = flags();
+    m_pipMode = true;
+
+    const QRect area = display->availableGeometry();
+    QSize size(dw, dh);
+    size.scale(QSize(qMin(400, area.width() / 2), qMin(320, area.height() / 2)), Qt::KeepAspectRatio);
+    size = size.expandedTo(windowMinSize());
+    const QPoint position(area.right() - size.width() - 24, area.bottom() - size.height() - 42);
+    setVisibility(QWindow::Windowed);
+    setFlags(m_pipRestoreFlags | Qt::WindowStaysOnTopHint);
+    setGeometry(QRect(position, size));
+    show();
+    SystemComponent::Get().setCursorVisibility(true);
+  }
+  else
+  {
+    setFlags(m_pipRestoreFlags);
+    setGeometry(m_pipRestoreGeometry);
+    setVisibility(m_pipRestoreVisibility);
+    // Some platforms hide a native window when changing its flags.
+    show();
+    m_pipMode = false;
+  }
+
+  emit pipModeChanged(m_pipMode);
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -313,6 +374,9 @@ void KonvergoWindow::setAlwaysOnTop(bool enable)
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 void KonvergoWindow::playerWindowVisible(bool visible)
 {
+  if (!visible && m_pipMode)
+    setPiPMode(false);
+
   // adjust webengineview transparecy depending on player visibility
   QQuickItem *web = findChild<QQuickItem *>("web");
   if (web)
@@ -391,6 +455,9 @@ void KonvergoWindow::updateMainSectionSettings(const QVariantMap& values)
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 void KonvergoWindow::updateForcedScreen()
 {
+  if (m_pipMode)
+    return;
+
   QString screenName = SettingsComponent::Get().value(SETTINGS_SECTION_MAIN, "forceFSScreen").toString();
 
   if (screenName.isEmpty())
@@ -413,6 +480,9 @@ void KonvergoWindow::updateForcedScreen()
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 void KonvergoWindow::updateWindowState(bool saveGeo)
 {
+  if (m_pipMode)
+    return;
+
   if (SettingsComponent::Get().value(SETTINGS_SECTION_MAIN, "fullscreen").toBool() || SystemComponent::Get().isOpenELEC() || SettingsComponent::Get().value(SETTINGS_SECTION_MAIN, "forceAlwaysFS").toBool())
   {
     // if we were go from windowed to fullscreen
@@ -473,6 +543,9 @@ QScreen* KonvergoWindow::findCurrentScreen()
 void KonvergoWindow::onVisibilityChanged(QWindow::Visibility visibility)
 {
   qDebug() << "QWindow visibility set to" << visibility;
+
+  if (m_pipMode)
+    return;
 
   if (visibility == QWindow::Windowed && SettingsComponent::Get().value(SETTINGS_SECTION_MAIN, "forceAlwaysFS").toBool())
   {
