@@ -25,7 +25,10 @@
         const Player=await window.mpvVideoPlayer();
         const video=Object.create(Player.prototype);
         const call=(obj, method, ...args)=>new Promise(resolve=>obj[method](...args,resolve));
-        const getPosition=()=>call(bridge.player,'getPosition');
+        // Qt 5 getPosition rounds to whole seconds; positionUpdate reports milliseconds.
+        let positionMs=0;
+        bridge.player.positionUpdate.connect(value=>{positionMs=value;});
+        const getPosition=()=>positionMs;
         const pip=()=>video.isPictureInPictureEnabled();
         const btn=document.querySelector('#pip');
         btn.addEventListener('click',()=>video.togglePictureInPicture());
