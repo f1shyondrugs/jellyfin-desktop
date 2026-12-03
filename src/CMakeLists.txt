@@ -163,9 +163,15 @@ else()
   endif()
 endif()
 
+# MSVC links the import library while the install step still needs the DLL.
+set(MPV_LINK_LIBRARY ${MPV_LIBRARY})
+if(WIN32 AND EXISTS "${MPV_LIBRARY}.lib")
+  set(MPV_LINK_LIBRARY "${MPV_LIBRARY}.lib")
+endif()
+
 target_link_libraries(${MAIN_TARGET}
   shared
-  ${MPV_LIBRARY}
+  ${MPV_LINK_LIBRARY}
   ${OPENGL_LIBS}
   ${QT5_LIBRARIES}
   ${OS_LIBS}

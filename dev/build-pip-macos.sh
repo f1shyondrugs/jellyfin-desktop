@@ -58,7 +58,7 @@ cmake -S "$repo" -B "$work/build" \
     -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
     -DCMAKE_EXE_LINKER_FLAGS="-Wl,-headerpad_max_install_names" \
     -DQTROOT="$qt" -DCMAKE_PREFIX_PATH="$qt" \
-    -DMPV_INCLUDE_DIR="$work/mpv-0.39.0/include" -DMPV_LIBRARY="$runtime/libmpv.2.dylib" \
+    -DMPV_INCLUDE_DIR="$work/mpv-0.39.0/include" -DMPV_LIBRARY_mpv="$runtime/libmpv.2.dylib" \
     -DSDL2_INCLUDE_DIR="$work/SDL-release-2.32.2/include" -DSDL2_LIBRARY="$runtime/libSDL2-2.0.0.dylib"
 cmake --build "$work/build" --parallel 3
 built="$(find "$work/build" -path '*/Contents/MacOS/Jellyfin Media Player' -type f -print | head -n 1)"
