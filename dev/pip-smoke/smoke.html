@@ -1,0 +1,58 @@
+<!doctype html><meta charset="utf-8"><title>Stable Jellyfin PiP smoke</title>
+<style>html,body{background:transparent;color:white;margin:0;font:14px system-ui} div{position:fixed;bottom:8px;left:8px;background:#1a222ddd;padding:8px}</style>
+<div><button id="pip">Picture-in-Picture</button> <span id="status">PiP smoke</span></div>
+<script>
+(async () => {
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+    async function until(fn, msg, ms=6000) {
+        const deadline = Date.now()+ms;
+        while (Date.now()<deadline) { if (await fn()) return; await sleep(100); }
+        throw new Error(msg);
+    }
+    const check = (v,m) => {if (!v) throw new Error(m);};
+    async function report(phase, data={}) {
+        document.querySelector('#status').textContent=phase;
+        const res=await fetch('/report',{method:'POST',body:JSON.stringify({phase,...data})});
+        if (!res.ok) throw new Error('test server rejected phase '+phase);
+    }
+    try {
+        await until(() => Boolean(window.initCompleted), 'No native shell at '+location.href);
+        await Promise.race([window.initCompleted,sleep(10000).then(()=>{throw new Error('Native shell init timeout');})]);
+        const bridge=window.api;
+        const Player=await window.mpvVideoPlayer();
+        const video=Object.create(Player.prototype);
+        const call=(obj, method, ...args)=>new Promise(resolve=>obj[method](...args,resolve));
+        const getPosition=()=>call(bridge.player,'getPosition');
+        const pip=()=>video.isPictureInPictureEnabled();
+        const btn=document.querySelector('#pip');
+        btn.addEventListener('click',()=>video.togglePictureInPicture());
+        const snap=async phase=>report(phase,{width:innerWidth,height:innerHeight,x:screenX,y:screenY,pip:pip(),positionMs:await getPosition()});
+        check(window.NativeShell.AppHost.supports('pictureinpicture') && video.supports('PictureInPicture'),'PiP not advertised');
+        btn.click();
+        await sleep(400);
+        check(!pip(),'PiP opened without a video');
+        await snap('idle-window');
+        check(await call(bridge.player,'load',location.origin+'/test.mp4',{autoplay:true,startMilliseconds:0},{type:'video',metadata:{}},'-1','-1'),'MPV did not accept the clip');
+        await call(bridge.player,'setVideoRectangle',0,0,0,0);
+        await until(async()=>await getPosition()>300,'MPV playback did not advance');
+        await snap('playing-normal');
+        btn.click();
+        await until(()=>pip() && innerWidth<560,'PiP toggle did not shrink window');
+        const start=await getPosition();
+        await until(async()=>await getPosition()>start+500,'MPV stopped playing in PiP');
+        await snap('playing-pip');
+        btn.click();
+        await until(()=>!pip() && innerWidth>560,'normal window did not restore');
+        await sleep(300);
+        await snap('restored-window');
+        video.setPictureInPictureEnabled(true);
+        await until(()=>pip() && innerWidth<560,'PiP setter did not restore mini window');
+        // Same native calls the Qt 5 video plug-in uses when leaving playback.
+        await call(bridge.player,'stop');
+        await call(bridge.player,'setVideoRectangle',-1,0,0,0);
+        await until(()=>!pip() && innerWidth>560,'PiP did not close when leaving playback');
+        await snap('stopped-restored');
+        await report('PIP_SMOKE_PASS');
+    } catch (e) { await report('PIP_SMOKE_FAIL',{error:String(e),stack:e.stack}); }
+})();
+</script>

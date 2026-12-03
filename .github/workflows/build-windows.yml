@@ -1,9 +1,17 @@
 name: build-windows
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_run:
+        description: Optional existing build run ID; run only the smoke test
+        required: false
+        type: string
 permissions:
   contents: read
+  actions: read
 jobs:
   stable-x64:
+    if: inputs.artifact_run == ''
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -53,3 +61,33 @@ jobs:
             build/JellyfinMediaPlayer-*-windows-x64.exe
             build/JellyfinMediaPlayer-1.12.0-PiP-windows-x64.zip
           if-no-files-found: error
+
+  stable-playback-test:
+    if: inputs.artifact_run != ''
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download existing stable artifact without rebuilding
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_RUN: ${{ inputs.artifact_run }}
+        run: |
+          if ($env:ARTIFACT_RUN -notmatch '^\d+$') { throw 'Expected a numeric build run ID' }
+          gh run download $env:ARTIFACT_RUN --repo $env:GITHUB_REPOSITORY --name stable-windows-x64 --dir qa-package
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Expand-Archive -Path qa-package/JellyfinMediaPlayer-1.12.0-PiP-windows-x64.zip -DestinationPath qa-app
+      - name: Run Qt 5 app and MPV smoke test in runner profile
+        shell: powershell
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
+          ffmpeg -y -hide_banner -loglevel error -f lavfi -i smptebars=size=640x360:rate=5 -t 25 -c:v libx264 -pix_fmt yuv420p -movflags +faststart dev/pip-smoke/test.mp4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python dev/pip-smoke/smoke.py qa-app/JellyfinMediaPlayer.exe --window-proof
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: stable-windows-pip-smoke
+          path: |
+            dev/pip-smoke/result.jsonl
+            dev/pip-smoke/app-launch.log
