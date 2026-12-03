@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-26
             artifact: macos-arm64
           # disable intel macOS runner since HomeBrew doesn't have any x86_64 prebuilt binaries anymore
           # and we're hitting the timeout while building mpv
