@@ -92,6 +92,9 @@ done = threading.Event()
 state = {'pass': False, 'pid':None, 'windows':{}, 'errors':[]}
 output = root / 'result.jsonl'
 output.write_text('')
+binary = args.binary.resolve()
+extension = (binary.parents[1]/'Resources' if sys.platform == 'darwin' else binary.parent)/'web-client'/'extension'
+plugin = (extension/'mpvVideoPlayer.js').read_bytes()
 
 def record(data):
     line = json.dumps(data, separators=(',',':'))
@@ -101,6 +104,13 @@ def record(data):
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
+        if self.path == '/native/mpvVideoPlayer.js':
+            self.send_response(200)
+            self.send_header('Content-Type','application/javascript')
+            self.send_header('Content-Length',str(len(plugin)))
+            self.end_headers()
+            self.wfile.write(plugin)
+            return
         if self.path not in ('/', '/smoke.html', '/test.mp4'):
             self.send_error(404)
             return

@@ -19,6 +19,9 @@
         await until(() => Boolean(window.initCompleted), 'No native shell at '+location.href);
         await Promise.race([window.initCompleted,sleep(10000).then(()=>{throw new Error('Native shell init timeout');})]);
         const bridge=window.api;
+        // Serve the packaged plug-in bytes over the fixture origin because Qt 5
+        // rejects an HTTP test document loading a local file: URL directly.
+        window.jmpInfo.scriptPath=location.origin+'/native/';
         const Player=await window.mpvVideoPlayer();
         const video=Object.create(Player.prototype);
         const call=(obj, method, ...args)=>new Promise(resolve=>obj[method](...args,resolve));
