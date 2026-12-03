@@ -16,7 +16,9 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          choco install wixtoolset --version=3.14.1 -y --no-progress
+          if [ ! -x "/c/Program Files (x86)/WiX Toolset v3.14/bin/candle.exe" ]; then
+            choco install wixtoolset --version=3.14.1.20250415 -y --no-progress
+          fi
           mkdir -p build/mpv
           curl -fL --retry 2 https://aka.ms/vs/17/release/vc_redist.x64.exe -o vc_redist.x64.exe
           vc_path=$(cygpath -am vc_redist.x64.exe)
