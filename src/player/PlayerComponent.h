@@ -124,6 +124,9 @@ public:
   // Cached from the observed duration property, in milliseconds.
   Q_INVOKABLE qint64 getDuration();
 
+  // Returns video aspect ratio (width/height), or 0 if unavailable
+  double videoAspectRatio();
+
   Q_INVOKABLE QVariantList getWebPlaylist() const;
   Q_INVOKABLE QString getCurrentWebPlaylistItemId() const;
   Q_INVOKABLE void setWebPlaylist(const QVariantList& playlist, const QString& currentItemId);
