@@ -1,0 +1,53 @@
+name: build-windows
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  stable-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "5.15.2"
+          arch: win64_msvc2019_64
+          modules: qtwebengine
+      - name: Fetch stable build dependencies
+        shell: bash
+        run: |
+          set -euxo pipefail
+          choco install wixtoolset --version=3.14.1 -y --no-progress
+          mkdir -p build/mpv
+          curl -fL --retry 2 https://aka.ms/vs/17/release/vc_redist.x64.exe -o vc_redist.x64.exe
+          vc_path=$(cygpath -am vc_redist.x64.exe)
+          sed -i 's#C:\\Program Files (x86)\\Microsoft Visual Studio\\2019\\BuildTools\\VC\\Redist\\MSVC\\v142\\vcredist_x64.exe#'"$vc_path"'#g' bundle/win/Bundle.wxs
+          grep -F "$vc_path" bundle/win/Bundle.wxs
+          curl -fL --retry 2 https://sourceforge.net/projects/mpv-player-windows/files/libmpv/mpv-dev-x86_64-v3-20240304-git-9ac791c.7z/download -o mpv.7z
+          7z x mpv.7z -obuild/mpv
+          cd build/mpv
+          gendef libmpv-2.dll
+      - name: Compile v1.12 and build its WiX installer
+        shell: cmd
+        run: |
+          for /f "tokens=*" %%i in ('"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath') do set "VS_PATH=%%i"
+          call "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          set "PATH=C:\Program Files (x86)\WiX Toolset v3.14\bin;%PATH%"
+          set "QT_ROOT_DIR=%QT_ROOT_DIR:\=/%"
+          cd build
+          lib /def:mpv\libmpv-2.def /out:mpv\libmpv-2.dll.lib /MACHINE:X64 || exit /b 1
+          cmake -GNinja -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="%CD%\output" -DQTROOT="%QT_ROOT_DIR%" -DMPV_INCLUDE_DIR="%CD%\mpv\include" -DMPV_LIBRARY="%CD%\mpv\libmpv-2.dll" .. || exit /b 1
+          ninja windows_package || exit /b 1
+      - name: Package portable copy
+        shell: powershell
+        run: |
+          $vc = & "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vc\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" | Select-Object -First 1
+          if ($crt) { Copy-Item "$($crt.FullName)\*.dll" build/output -Force }
+          Compress-Archive -Path build/output/* -DestinationPath build/JellyfinMediaPlayer-1.12.0-PiP-windows-x64.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stable-windows-x64
+          path: |
+            build/JellyfinMediaPlayer-*-windows-x64.exe
+            build/JellyfinMediaPlayer-1.12.0-PiP-windows-x64.zip
+          if-no-files-found: error

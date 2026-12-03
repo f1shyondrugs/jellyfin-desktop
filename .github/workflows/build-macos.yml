@@ -1,0 +1,15 @@
+name: build-macos
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  stable-arm64:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash dev/build-pip-macos.sh "$RUNNER_TEMP/stable-pip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stable-macos-arm64
+          path: ${{ runner.temp }}/stable-pip/dist/*.dmg
+          if-no-files-found: error
